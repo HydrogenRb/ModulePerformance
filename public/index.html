@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="PulseBench - 本地 OpenAI 兼容模型性能测试台" />
+    <title>PulseBench · AI 模型性能测试台</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="PulseBench 首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>PulseBench</span>
+      </a>
+      <nav aria-label="主导航">
+        <a href="#benchmark">实时测试</a>
+        <a href="#history">历史趋势</a>
+        <a href="#compare">模型对比</a>
+      </nav>
+      <span class="local-pill"><span></span> Local only</span>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="eyebrow">OPENAI-COMPATIBLE MODEL BENCHMARK</div>
+        <h1>测到第一个 Token，<br /><em>也看见长期表现。</em></h1>
+        <p>用同一份带 OpenCode 工作上下文的 Verilog 任务，公平测量不同提供商、不同模型的真实流式性能。</p>
+        <div class="hero-meta">
+          <span><b id="prompt-version">—</b> 固定提示词</span>
+          <span><b id="history-count">0</b> 条本地记录</span>
+          <button class="link-button" id="view-prompt" type="button">查看测试提示词 ↗</button>
+        </div>
+      </section>
+
+      <section class="workspace" id="benchmark">
+        <aside class="panel config-panel">
+          <div class="section-heading">
+            <div>
+              <span class="step">01</span>
+              <h2>批量配置</h2>
+            </div>
+            <span class="privacy-dot">providers.md</span>
+          </div>
+
+          <div class="file-config">
+            <div class="config-file-head">
+              <span class="config-file-icon">MD</span>
+              <div>
+                <strong>本地配置文件</strong>
+                <code id="providers-file">providers.md</code>
+              </div>
+            </div>
+            <p>页面打开后会读取该文件，并自动测试其中所有启用的 URL 与模型。</p>
+            <div class="configured-providers" id="configured-providers">
+              <span class="muted">正在读取配置…</span>
+            </div>
+            <div class="config-actions">
+              <button class="button secondary" id="reload-config" type="button">↻ 重新读取</button>
+              <button class="button primary" id="run-config" type="button">测试全部 URL →</button>
+            </div>
+            <button class="button danger hidden" id="cancel-auto" type="button">取消文件批次</button>
+            <div class="config-auto-state" id="config-auto-state">等待读取 providers.md</div>
+          </div>
+
+          <details class="manual-config">
+            <summary>临时手动测试（可选）</summary>
+            <form id="config-form">
+            <label>
+              <span>提供商名称</span>
+              <input id="provider" name="provider" placeholder="例如：OpenAI / 本地 Ollama" autocomplete="organization" required />
+            </label>
+            <label>
+              <span>API Base URL</span>
+              <input id="base-url" name="baseUrl" type="url" value="https://api.openai.com/v1" placeholder="https://example.com/v1" spellcheck="false" required />
+              <small>可填到 <code>/v1</code> 或完整 <code>/chat/completions</code></small>
+            </label>
+            <label>
+              <span>API Key</span>
+              <div class="secret-input">
+                <input id="api-key" name="apiKey" type="password" placeholder="sk-…（仅保存在当前页面内存）" autocomplete="off" spellcheck="false" />
+                <button id="toggle-key" type="button" aria-label="显示或隐藏 API Key">显示</button>
+              </div>
+            </label>
+
+            <div class="inline-actions">
+              <button class="button secondary" id="load-models" type="button">
+                <span class="button-icon">↻</span> 获取模型
+              </button>
+              <span id="model-status" class="muted">尚未连接</span>
+            </div>
+
+            <div class="model-picker hidden" id="model-picker">
+              <div class="model-picker-head">
+                <label class="search-box">
+                  <span class="sr-only">搜索模型</span>
+                  <input id="model-search" placeholder="筛选模型…" />
+                </label>
+                <button class="link-button" id="select-visible" type="button">全选可见</button>
+                <button class="link-button" id="clear-models" type="button">清空</button>
+              </div>
+              <div class="model-list" id="model-list"></div>
+            </div>
+
+            <label>
+              <span>手动添加模型 ID</span>
+              <textarea id="manual-models" rows="2" placeholder="每行一个，或用逗号分隔"></textarea>
+            </label>
+
+            <details class="advanced">
+              <summary>测试参数</summary>
+              <div class="parameter-grid">
+                <label>
+                  <span>每模型次数</span>
+                  <input id="repetitions" type="number" min="1" max="10" value="1" />
+                </label>
+                <label>
+                  <span>最大输出 Token</span>
+                  <input id="max-tokens" type="number" min="64" max="4096" step="64" value="800" />
+                </label>
+                <label>
+                  <span>超时（秒）</span>
+                  <input id="timeout" type="number" min="5" max="600" value="180" />
+                </label>
+              </div>
+              <p>模型按顺序运行，避免并发争抢带宽。temperature 不传入，由服务端采用模型默认值。</p>
+            </details>
+
+            <button class="button primary run-button" id="run-test" type="submit">
+              <span>开始基准测试</span><span aria-hidden="true">→</span>
+            </button>
+            <button class="button danger hidden" id="cancel-test" type="button">取消当前批次</button>
+            </form>
+          </details>
+
+          <div class="data-note">
+            <span class="folder-icon">⌁</span>
+            <div>
+              <strong>数据可直接带走</strong>
+              <p>所有结果独立保存在 <code>data/runs/</code></p>
+            </div>
+          </div>
+        </aside>
+
+        <div class="results-column">
+          <section class="panel live-panel">
+            <div class="section-heading">
+              <div>
+                <span class="step">02</span>
+                <h2>本次结果</h2>
+              </div>
+              <div class="run-state idle" id="run-state"><span></span><b>等待测试</b></div>
+            </div>
+
+            <div class="progress-wrap hidden" id="progress-wrap">
+              <div class="progress-copy"><span id="progress-label">准备中</span><b id="progress-count">0 / 0</b></div>
+              <div class="progress-track"><i id="progress-bar"></i></div>
+            </div>
+
+            <div class="metric-grid">
+              <article class="metric-card accent">
+                <span>首 Token · TTFT</span>
+                <strong id="kpi-ttft">—</strong>
+                <small>越低越好</small>
+              </article>
+              <article class="metric-card">
+                <span>输出速度</span>
+                <strong id="kpi-tps">—</strong>
+                <small>Token / 秒</small>
+              </article>
+              <article class="metric-card">
+                <span>每 Token 耗时</span>
+                <strong id="kpi-mpt">—</strong>
+                <small>毫秒 / Token</small>
+              </article>
+              <article class="metric-card">
+                <span>任务静态得分</span>
+                <strong id="kpi-score">—</strong>
+                <small>规则检查 / 100</small>
+              </article>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>模型</th>
+                    <th>状态</th>
+                    <th>TTFT</th>
+                    <th>Token/s</th>
+                    <th>ms/Token</th>
+                    <th>总耗时</th>
+                    <th>输出 Token</th>
+                    <th>得分</th>
+                  </tr>
+                </thead>
+                <tbody id="live-results">
+                  <tr class="empty-row"><td colspan="8">选择模型后开始测试，结果会逐条出现</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="panel methodology">
+            <div class="method-number">ƒ</div>
+            <div>
+              <h3>指标口径</h3>
+              <p><b>TTFT</b> = 发出 HTTP 请求至首个非空内容或推理增量；<b>Token/s</b> = 输出 Token ÷（总耗时 − TTFT）；<b>ms/Token</b> 为其倒数。带 <sup>≈</sup> 的 Token 数由文本估算，其余来自服务端 usage。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="analytics" id="history">
+        <div class="section-heading wide-heading">
+          <div>
+            <span class="step">03</span>
+            <h2>历史表现</h2>
+            <p id="history-title">按提供商与模型查看每次真实表现</p>
+          </div>
+          <div class="history-actions">
+            <select id="history-series" aria-label="选择历史模型"><option value="">全部模型</option></select>
+            <a class="button secondary compact" href="/api/export?format=json" download>导出 JSON</a>
+            <a class="button secondary compact" href="/api/export?format=csv" download>导出 CSV</a>
+          </div>
+        </div>
+
+        <div class="history-layout">
+          <article class="panel chart-panel">
+            <div class="chart-legend">
+              <span><i class="legend-ttft"></i>TTFT（ms）</span>
+              <span><i class="legend-tps"></i>Token/s</span>
+              <span id="chart-sample-count">0 次成功测试</span>
+            </div>
+            <div class="chart-shell">
+              <svg id="history-chart" viewBox="0 0 900 280" role="img" aria-label="历史性能折线图"></svg>
+              <div class="chart-empty" id="chart-empty">完成测试后，这里会显示趋势</div>
+            </div>
+          </article>
+
+          <article class="panel history-table-panel">
+            <div class="table-wrap tall">
+              <table>
+                <thead>
+                  <tr><th>时间</th><th>提供商 / 模型</th><th>TTFT</th><th>Token/s</th><th>得分</th><th></th></tr>
+                </thead>
+                <tbody id="history-results"></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section class="compare-section" id="compare">
+        <div class="section-heading wide-heading">
+          <div>
+            <span class="step">04</span>
+            <h2>模型对比</h2>
+            <p>聚合同一提供商 / 模型的全部成功历史记录</p>
+          </div>
+        </div>
+
+        <div class="compare-selectors panel">
+          <label><span>对比项 A</span><select id="compare-a"></select></label>
+          <span class="versus">VS</span>
+          <label><span>对比项 B</span><select id="compare-b"></select></label>
+        </div>
+
+        <div class="comparison-grid" id="comparison-grid">
+          <div class="comparison-empty">至少需要两个不同的提供商 / 模型组合</div>
+        </div>
+        <p class="comparison-summary" id="comparison-summary"></p>
+      </section>
+    </main>
+
+    <footer>
+      <span>PulseBench · 数据留在你的机器上</span>
+      <span id="data-directory"></span>
+    </footer>
+
+    <dialog id="prompt-dialog">
+      <div class="dialog-head">
+        <div><span class="eyebrow">REPRODUCIBLE PROMPT</span><h2>固定测试上下文</h2></div>
+        <button class="dialog-close" data-close-dialog="prompt-dialog" aria-label="关闭">×</button>
+      </div>
+      <div class="prompt-meta" id="prompt-meta"></div>
+      <h3>System</h3><pre id="system-prompt"></pre>
+      <h3>User</h3><pre id="user-prompt"></pre>
+    </dialog>
+
+    <dialog id="run-dialog">
+      <div class="dialog-head">
+        <div><span class="eyebrow">RUN DETAIL</span><h2 id="detail-title">测试详情</h2></div>
+        <button class="dialog-close" data-close-dialog="run-dialog" aria-label="关闭">×</button>
+      </div>
+      <div id="detail-metrics" class="detail-metrics"></div>
+      <h3>静态规则检查</h3><div id="detail-checks" class="check-list"></div>
+      <h3>模型输出</h3><pre id="detail-output"></pre>
+      <div id="reasoning-wrap" class="hidden"><h3>推理增量</h3><pre id="detail-reasoning"></pre></div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
